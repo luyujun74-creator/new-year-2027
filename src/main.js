@@ -1,14 +1,13 @@
 (function(){
 'use strict';
 /* 每一幕：对面写的字（逐行）、窗外天亮到几成 */
-var late=Date.now()>=Date.UTC(2026,11,31,16); /* 北京时间过了零点，她也到了 */
 var SAY=[
-  {t:['炫楠姐，',late?'你也到2027了。':'我先到2027了。'],d:0},
-  {t:['这边挺好的，','就是周一还在。'],d:.22},
-  {t:['心事不用带，','这边没地方放。'],d:.48},
-  {t:['慢慢来，',late?'我们都在。':'我们等你。'],d:1}
+  {t:['炫楠姐，','新年好！'],d:0},
+  {t:['这段时间，','多谢您关照。'],d:.22},
+  {t:['字是手写的，','丑是丑了点，','心意是真的。'],d:.48},
+  {t:['我们几个，','祝您2027','事事都顺心。'],d:1}
 ];
-var LAST='新年快乐',HINTS=['在玻璃上随便画点什么','再画一个','再来一个，凑一桌'];
+var HINTS=['在玻璃上画两笔试试','再画一个，给它做个伴','还差一个就齐了'];
 var HZ=@@HZ@@;
 var $=function(i){return document.getElementById(i)},win=$('win'),hint=$('hint'),keep=$('keep'),live=$('live');
 var calm=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -25,9 +24,10 @@ var GL={
  '0':[ring(88,120,46,88,-1.2,18)],
  '7':[[32,46,80,44,138,42,112,96,88,150,74,208]],
  '，':[[34,196,42,200,40,214,26,230]],
+ '！':[[46,60,44,110,42,158],[41,204,43,208]],
  '。':[ring(40,208,14,14,-1.2,10)]
 };
-var ADV={'2':168,'0':168,'7':160,'，':150,'。':110};
+var ADV={'2':168,'0':168,'7':160,'，':150,'。':110,'！':120};
 var texts=[];
 function write(lines,size,y,delay){
   var r=rng(lines.join('').length*977+y|0),out=[],t=delay||0,k=size/256,L=lines.map(function(s){var w=0;for(var i=0;i<s.length;i++)w+=(ADV[s[i]]||256)*k*.98;return w});
@@ -36,7 +36,7 @@ function write(lines,size,y,delay){
     for(var i=0;i<s.length;i++){var c=s[i],g=HZ[c]||GL[c]||[],an=(r()-.5)*.09,dy=(r()-.5)*size*.07,sc=k*(.95+r()*.1);
       g.forEach(function(p){var q=[],len=0;for(var j=0;j<p.length;j+=2){var px=(p[j]-128)*sc,py=(p[j+1]-128)*sc;q.push(x+128*k+px*Math.cos(an)-py*Math.sin(an),yy+128*k+dy+px*Math.sin(an)+py*Math.cos(an));if(j)len+=Math.hypot(q[j]-q[j-2],q[j+1]-q[j-1])}
         var dur=Math.max(.035,len/size*.066);out.push({p:q,t:t,d:dur,len:len});t+=dur+.012});
-      x+=(ADV[c]||256)*k*.98;t+=c==='，'||c==='。'?.16:.02}
+      x+=(ADV[c]||256)*k*.98;t+='，。！'.indexOf(c)>=0?.16:.02}
     t+=.12});
   var o={s:out,at:now,end:t,w:Math.max(4,size*.088),gone:0};texts.push(o);live.textContent=lines.join('');return o;
 }
@@ -177,7 +177,7 @@ var turn=false;
 function next(){ /* 她一画完就活过来；等上一句写完、读完，对面再接话 */
   busy=false;hint.classList.add('off');if(pals.length>=7)pals.shift();var p=born(cur,false);cur=[];p.hop=now+.95;seat();if(!finale)turn=true}
 function end(){finale=true;act=3;texts.forEach(function(t){if(!t.gone)t.gone=now});seat();dawnTo=1;wipeTo=1;
-  note=write(SAY[3].t.concat([LAST]),size0(),topY(),1.9);phase=2;since=now+note.end;busy=false;
+  note=write(SAY[3].t,size0(),topY(),1.9);phase=2;since=now+note.end;busy=false;
   pals.forEach(function(p,i){p.party=now+3.2+i*.28})}
 function doodle(){ /* 她还没动手，对面先画一个打样 */
   var i=pals.length%3,cx=W*(.5+(i-1)*.12),cy=H*.60,r=Math.min(W*.13,52),p;
@@ -220,7 +220,7 @@ keep.onclick=function(){render();var u=view.toDataURL('image/jpeg',.92);$('pic')
 var raf=0,last=0,slow=0,Q=1;
 function size(){var w=win.clientWidth,h=win.clientHeight;if(!w||!h)return;var ox=W,oy=H;W=w;H=h;FLOOR=H-78;
   var r=Math.min(window.devicePixelRatio||1,2)*Q;view.width=W*r;view.height=H*r;MS=Math.min(1.5,1400/Math.max(W,H));mask.width=W*MS;mask.height=H*MS;wet();
-  if(ox&&(ox!==W||oy!==H)){pals.forEach(function(p){p.x*=W/ox;p.y*=H/oy});if(note&&texts.length){texts=[];note=write(finale?SAY[3].t.concat([LAST]):SAY[act].t,size0(),topY(),0)}if(pals.length)seat()}}
+  if(ox&&(ox!==W||oy!==H)){pals.forEach(function(p){p.x*=W/ox;p.y*=H/oy});if(note&&texts.length){texts=[];note=write(finale?SAY[3].t:SAY[act].t,size0(),topY(),0)}if(pals.length)seat()}}
 function frame(t){raf=0;if(document.hidden)return;var dt=last?Math.min(.05,(t-last)/1000):.016;last=t;now+=dt;
   dawn+=clamp(dawnTo-dawn,-dt*.3,dt*.3);wipe+=clamp(wipeTo-wipe,0,dt*.36);
   story();movePals(dt);moveDrips(dt);render();
