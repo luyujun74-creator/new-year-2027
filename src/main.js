@@ -53,11 +53,101 @@ function digits(){ /* 2027：沿笔画挂一串小灯 */
 /* ---------- 声音：每亮一盏，走一个《友谊地久天长》的音 ---------- */
 var ac=null,sound=true,step=0,lastNote=-9,osc=[];
 var SONG=[[0,1],[5,1.5],[5,.5],[5,1],[9,1],[7,1.5],[5,.5],[7,1],[9,1],[5,1.5],[5,.5],[9,1],[12,1],[14,3],[14,1],[12,1.5],[9,.5],[9,1],[5,1],[7,1.5],[5,.5],[7,1],[9,1],[5,1.5],[2,.5],[2,1],[0,1],[5,3]];
-function audio(){if(!sound)return null;try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){ac=null}return ac&&ac.state!=='closed'?ac:null}
+var ua=navigator.userAgent,wechat=(/MicroMessenger/i.test(ua)||!!window.WeixinJSBridge)&&!/Windows NT|WindowsWechat|MacWechat|WechatPC/i.test(ua);
+var clips=[],pending=null,serial=0;
+function clip(name){
+  for(var i=0;i<clips.length;i++){
+    var c=clips[i];
+    if(c.name===name&&(c.player.paused||c.player.ended))return c.player;
+  }
+  var a=new Audio();
+  a.preload='auto';a.setAttribute('playsinline','');a.setAttribute('webkit-playsinline','');
+  a.src='audio/'+name+'.mp3';
+  clips.push({name:name,player:a});
+  return a;
+}
+function retry(){
+  if(!pending||!sound||document.hidden)return;
+  var play=pending;pending=null;play();
+}
+function audio(){
+  if(!sound||(wechat&&document.hidden))return;
+  try{
+    if(!ac||ac.state==='closed'){
+      ac=new(window.AudioContext||window.webkitAudioContext)();
+      if(wechat)ac.onstatechange=function(){if(ac.state==='running')retry()};
+    }
+    if(ac.state!=='running'){
+      var p=ac.resume();
+      if(p)p.then(wechat?retry:null,function(){});
+    }
+  }catch(_){}
+  if(wechat)retry();
+}
+// Use media playback in mobile WeChat even if Web Audio reports "running".
+function output(name,synth){
+  if(!wechat){synth();return}
+  var id=++serial,a,timer,done=false;
+  pending=null;
+  function fallback(){
+    if(done)return;
+    done=true;clearTimeout(timer);
+    if(a&&a._request===id)a.pause();
+    if(id!==serial||!sound)return;
+    if(ac&&ac.state==='running')synth();
+    else pending=function(){output(name,synth)};
+  }
+  try{
+    a=clip(name);a._request=id;
+    if(a.error){fallback();return}
+    if(a.currentTime)a.currentTime=0;
+    var p=a.play();
+    if(p&&p.then){
+      timer=setTimeout(function(){if(!a.currentTime)fallback()},name==='finale'?1200:300);
+      p.then(function(){done=true;clearTimeout(timer)},fallback);
+    }
+  }catch(_){fallback()}
+}
+function bridgeReady(){
+  audio();
+  var bridge=window.WeixinJSBridge;
+  if(bridge&&bridge.invoke&&(!ac||ac.state!=='running')){
+    try{bridge.invoke('getNetworkType',{},audio)}catch(_){}
+  }
+}
+if(wechat){
+  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(_){}
+  try{SONG.forEach(function(n){clip('bell-'+n[0])});clip('finale')}catch(_){}
+  document.addEventListener('WeixinJSBridgeReady',bridgeReady);
+  document.addEventListener('visibilitychange',audio);
+  window.addEventListener('pageshow',audio);
+  ['touchstart','touchend','click'].forEach(function(type){
+    document.addEventListener(type,function(e){
+      if(!$('sound').contains(e.target)&&(pending||!ac||ac.state!=='running'))audio();
+    },{capture:true,passive:true});
+  });
+  bridgeReady();
+}
 function note(n,at,len,v){[[1,v],[2,v*.22],[3.01,v*.05]].forEach(function(h){var o=ac.createOscillator(),a=ac.createGain();o.frequency.value=392*Math.pow(2,n/12)*h[0];a.gain.setValueAtTime(0,at);a.gain.linearRampToValueAtTime(h[1],at+.014);a.gain.exponentialRampToValueAtTime(.0001,at+len);o.connect(a);a.connect(ac.destination);o.start(at);o.stop(at+len+.05);osc.push(o);o.onended=function(){osc.splice(osc.indexOf(o),1)}})}
-function ding(){if(!ac||!sound||ac.state!=='running'||now-lastNote<.15)return;lastNote=now;note(SONG[step%SONG.length][0],ac.currentTime+.005,2.1,.085);step++}
-function song(){if(!ac||!sound||ac.state!=='running')return;var t=ac.currentTime+.5,b=.6,at=0;SONG.forEach(function(n){note(n[0],t+at*b,1.6+n[1]*.5,.095);if(at%4===1)note(n[0]-12,t+at*b,2.6,.05);at+=n[1]})}
-$('sound').onclick=function(){sound=!sound;this.setAttribute('aria-pressed',sound);if(!sound)osc.slice().forEach(function(o){try{o.stop()}catch(e){}});else audio()};
+function ding(){
+  if(!sound||now-lastNote<.15||(!wechat&&(!ac||ac.state!=='running')))return;
+  lastNote=now;
+  var n=SONG[step++%SONG.length][0];
+  output('bell-'+n,function(){note(n,ac.currentTime+.005,2.1,.085)});
+}
+function song(){
+  if(!sound||(!wechat&&(!ac||ac.state!=='running')))return;
+  output('finale',function(){
+    var t=ac.currentTime+.5,b=.6,at=0;SONG.forEach(function(n){note(n[0],t+at*b,1.6+n[1]*.5,.095);if(at%4===1)note(n[0]-12,t+at*b,2.6,.05);at+=n[1]})
+  });
+}
+$('sound').onclick=function(){
+  sound=!sound;this.setAttribute('aria-pressed',sound);
+  if(sound){audio();if(wechat&&phase>=2)song();return}
+  serial++;pending=null;
+  clips.forEach(function(c){c.player.pause()});
+  osc.slice().forEach(function(o){try{o.stop()}catch(e){}});
+};
 
 /* ---------- 点灯与剧情 ---------- */
 var line=-1,touched=false,start=0,autoAt=0,q=[],full=0,sayAt=0,textT=0;
